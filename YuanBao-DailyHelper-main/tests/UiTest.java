@@ -1,0 +1,299 @@
+package local.yuanbao.helper;
+
+import android.graphics.Rect;
+
+public class UiTest {
+    static int checks;
+    static void ok(boolean b){checks++;if(!b)throw new AssertionError("Ui check "+checks);}
+    static Ui.Node add(Ui u,String text,String desc,String cls,int y){
+        Ui.Node n=new Ui.Node();n.text=text;n.desc=desc;n.cls=cls;n.enabled=n.visible=true;
+        n.rect=new Rect(48,y,542,y+48);u.nodes.add(n);return n;
+    }
+    public static void main(String[] args){
+        // Chat homepage with direct Welfare Center pill and top-right "新建对话" button.
+        Ui chat=new Ui();add(chat,"","抽屉页入口","android.view.View",92);
+        add(chat,"","新建对话","android.view.View",92);
+        add(chat,"","写下目标与时间，生成专属计划","android.widget.EditText",1416);
+        Ui.Node pill=add(chat,"福利中心","","android.widget.TextView",1329);
+        ok(chat.chatReady());ok(!chat.drawerOpen());ok(!chat.loading());
+        ok(chat.findWelfarePill(1600)==pill);
+
+        Ui learning=new Ui();
+        Ui.Node draft=add(learning,"帮我解释”abandon“的含义","","android.widget.EditText",1200);
+        Ui.Node send=add(learning,"","发送消息","android.widget.Button",1200);
+        send.clickable=true;
+        send.rect=new Rect(550,1200,610,1248);
+        Ui.Node card=add(new Ui(),"去翻译","","android.widget.Button",300);
+        Ui.LearningDrafts history=new Ui.LearningDrafts();
+        Ui.LearningTurn slow=new Ui.LearningTurn(history,card);
+        ok(slow.awaitingExit(true,0));
+        ok(slow.awaitingExit(true,1800));
+        ok(!slow.awaitingExit(false,2000));
+        ok(!slow.awaitingExit(true,2400)); // A genuine return should not wait.
+        ok(!new Ui.LearningTurn(history,card).awaitingExit(true,3500));
+        Ui.LearningTurn unknown=new Ui.LearningTurn(history,card);
+        ok(unknown.observe(learning)==null && unknown.observe(learning)==null);
+        history.remember(chat);
+        Ui.LearningTurn translation=new Ui.LearningTurn(history,card);
+        ok(translation.observe(learning)==null);
+        ok(translation.observe(learning)==send);
+        ok(translation.observe(learning)==null);
+        Ui.LearningTurn repeat=new Ui.LearningTurn(history,card);
+        ok(repeat.observe(learning)==null && repeat.closed);
+
+        card.text="去转述";
+        draft.text="把这句话换个说法";
+        Ui.LearningTurn future=new Ui.LearningTurn(history,card);
+        send.enabled=false;
+        ok(future.observe(learning)==null && future.observe(learning)==null);
+        send.enabled=true;
+        ok(future.observe(learning)==send);
+        draft.text="我的私人草稿";
+        history.remember(learning);
+        Ui.LearningTurn prior=new Ui.LearningTurn(history,card);
+        ok(prior.observe(learning)==null && prior.closed);
+        draft.text="新的预填题目";
+        Ui.LearningTurn changed=new Ui.LearningTurn(history,card);
+        ok(changed.observe(learning)==null);
+        draft.text="中途修改过的文字";
+        ok(changed.observe(learning)==null && changed.closed);
+        Ui.LearningTurn hint=new Ui.LearningTurn(history,card);
+        draft.hint=true;
+        ok(hint.observe(learning)==null && hint.observe(learning)==null);
+        draft.hint=false;
+        card.desc=draft.text;
+        Ui.LearningTurn exact=new Ui.LearningTurn(new Ui.LearningDrafts(),card);
+        ok(exact.observe(learning)==null && exact.observe(learning)==send);
+        Ui.LearningTurn automatic=new Ui.LearningTurn(history,card);
+        ok(automatic.observe(learning)==null);
+        Ui.Node stop=add(learning,"","停止生成","android.view.View",800);
+        ok(automatic.observe(learning)==null && automatic.closed);
+        stop.visible=false;
+        ok(automatic.observe(learning)==null);
+
+        // Sidebar drawer open.
+        Ui drawer=new Ui();add(drawer,"","搜索","android.view.View",80);
+        add(drawer,"福利中心","","android.widget.TextView",367);
+        ok(drawer.drawerOpen());ok(!drawer.chatReady());ok(drawer.findWelfarePill(1600)==null);
+
+        // Loading skeleton.
+        Ui loading=new Ui();add(loading,"skeleton","","android.view.View",100);
+        ok(loading.loading());ok(!loading.chatReady());
+
+        // Scrolled Welfare Center (top "兑换商城" scrolled off, still recognized).
+        Ui scrolled=new Ui();
+        add(scrolled,"每日任务","","android.widget.TextView",400);
+        add(scrolled,"当日凌晨0点更新任务","","android.widget.TextView",450);
+        add(scrolled,"使用写作能力生成结果，已完成 (1/3)","","android.widget.TextView",700);
+        ok(scrolled.welfare());ok(!scrolled.atWelfareTop());
+        ok(scrolled.hasTaskMarker("writing"));
+        ok(!scrolled.hasTaskMarker("photo_edit"));
+        int[] wp=scrolled.progressForId("writing");
+        ok(wp!=null&&wp[0]==1&&wp[1]==3);
+
+        // Daily "去提问" does not collide with Fun cards "去提问".
+        Ui top=new Ui();
+        add(top,"每日问元宝得积分","","android.widget.TextView",360);
+        Ui.Node dailyBtn=add(top,"去提问","","android.widget.TextView",370);
+        add(top,"趣问元宝得积分","","android.widget.TextView",800);
+        add(top,"去提问","","android.widget.TextView",1050);
+        add(top,"去提问","","android.widget.TextView",1050);
+        ok(top.findDailyAskButton()==dailyBtn);
+        ok(top.find("去提问",false)!=null); // Never throws on multiple matches.
+
+        // Node refresh picks nearest match when moved.
+        Ui old=new Ui();Ui.Node button=add(old,"福利中心","","android.widget.TextView",367);
+        Ui moved=new Ui();Ui.Node fresh=add(moved,"福利中心","","android.widget.TextView",410);
+        add(moved,"福利中心","","android.widget.TextView",900);
+        ok(moved.current(button)==fresh);
+        Ui missing=new Ui();add(missing,"兑换商城","","android.widget.TextView",367);
+        ok(missing.current(button)==null);
+
+        // Reward close button detection by UI node.
+        Ui reward=new Ui();
+        add(reward,"恭喜获得 1500积分","","android.widget.TextView",700);
+        Ui.Node close=add(reward,"关闭","","android.widget.Button",1200);
+        ok(reward.findRewardCloseButton()==close);
+
+        // Same-template detail page send button (bottommost rightmost clickable Button).
+        Ui tpl=new Ui();
+        Ui.Node expand=new Ui.Node();expand.text="";expand.desc="";expand.cls="android.widget.Button";expand.enabled=expand.visible=expand.clickable=true;
+        expand.rect=new Rect(574,1278,670,1374);tpl.nodes.add(expand);
+        Ui.Node tplSend=new Ui.Node();tplSend.text="";tplSend.desc="";tplSend.cls="android.widget.Button";tplSend.enabled=tplSend.visible=tplSend.clickable=true;
+        tplSend.rect=new Rect(574,1468,670,1552);tpl.nodes.add(tplSend);
+        ok(tpl.findTemplateSendButton(720,1600)==tplSend);
+
+        // Same-template welfare marker & progress.
+        Ui tplWelfare=new Ui();
+        add(tplWelfare,"做同款模版得积分","","android.widget.TextView",600);
+        add(tplWelfare,"试试大家都在玩的模版，已完成 (1/3)","","android.widget.TextView",660);
+        ok(tplWelfare.welfare());
+        ok(tplWelfare.hasTaskMarker("same_template"));
+        int[] tp=tplWelfare.progressForId("same_template");
+        ok(tp!=null&&tp[0]==1&&tp[1]==3);
+
+        // Stable page fingerprint ignores ticking countdown timers.
+        Ui t1=new Ui();add(t1,"距结束还有 04:12:24","","android.widget.TextView",300);
+        Ui t2=new Ui();add(t2,"距结束还有 04:12:23","","android.widget.TextView",300);
+        ok(t1.stableDescribe().equals(t2.stableDescribe()));
+
+        // ContentDescription-only WebView nodes (newer Android 14/15 Chromium WebView).
+        Ui descOnly=new Ui();
+        add(descOnly,"","每日问元宝得积分","android.view.View",300);
+        add(descOnly,"","今日已完成","android.view.View",310);
+        add(descOnly,"","试试大家都在玩的模版，已完成 (2/3)","android.view.View",620);
+        ok(descOnly.dailyCompleted());
+        int[] dp=descOnly.progressForId("same_template");
+        ok(dp!=null&&dp[0]==2&&dp[1]==3);
+
+        // High-DPI / large-font findDailyAskButton when vertical offset > 500px but above funY.
+        Ui hiDpiDaily=new Ui();
+        add(hiDpiDaily,"每日问元宝得积分","","android.widget.TextView",400);
+        Ui.Node hiAsk=add(hiDpiDaily,"去提问","","android.widget.TextView",960);
+        add(hiDpiDaily,"做同款模版得积分","","android.widget.TextView",1350);
+        ok(hiDpiDaily.findDailyAskButton()==hiAsk);
+
+        // Compact 720x1280 dark-mode Exchange Mall vs Welfare Center mutual exclusion & card match.
+        Ui mall720=new Ui();
+        add(mall720,"全部商品","","android.widget.TextView",160);
+        add(mall720,"我的积分","","android.widget.TextView",200);
+        Ui.Node qqTitle=new Ui.Node();qqTitle.text="QQ超级会员1天卡";qqTitle.desc="";qqTitle.cls="android.widget.TextView";qqTitle.enabled=qqTitle.visible=true;
+        qqTitle.rect=new Rect(400,680,660,735);mall720.nodes.add(qqTitle);
+        Ui.Node qqBtn=new Ui.Node();qqBtn.text="兑换";qqBtn.desc="";qqBtn.cls="android.widget.TextView";qqBtn.enabled=qqBtn.visible=qqBtn.clickable=true;
+        qqBtn.rect=new Rect(428,752,628,816);mall720.nodes.add(qqBtn);
+        ok(mall720.mallPage());
+        ok(!mall720.welfare());
+        Ui.MallCardMatch match720=mall720.findMallCard("QQ超级会员1天卡",720,1280);
+        ok(match720!=null&&match720.actionNode==qqBtn);
+
+        // Android 15 System WebView 1080x2400 template detail page (real MuMu capture).
+        Ui tpl1080=new Ui();
+        Ui.Node tplTitle=new Ui.Node();tplTitle.text="中式蓝旗袍写真";tplTitle.desc="";tplTitle.cls="android.widget.TextView";tplTitle.enabled=tplTitle.visible=true;
+        tplTitle.rect=new Rect(88,160,420,220);tpl1080.nodes.add(tplTitle);
+        Ui.Node tplSend1080=new Ui.Node();tplSend1080.text="";tplSend1080.desc="";tplSend1080.cls="android.widget.Button";tplSend1080.enabled=tplSend1080.visible=tplSend1080.clickable=true;
+        tplSend1080.rect=new Rect(879,2218,1011,2350);tpl1080.nodes.add(tplSend1080);
+        ok(tpl1080.findTemplateSendButton(1080,2400)==tplSend1080);
+        ok("中式蓝旗袍写真".equals(tpl1080.templateTitle(2400)));
+
+        // Mine page must not be misclassified as Sidebar drawer.
+        Ui mine=new Ui();add(mine,"返回","","android.view.View",92);
+        add(mine,"","用户头像","android.view.View",200);
+        add(mine,"成果空间","","android.widget.TextView",500);
+        add(mine,"福利中心","","android.widget.TextView",620);
+        ok(mine.minePage());ok(!mine.drawerOpen());ok(!mine.chatReady());
+
+        // Visitor home & half-screen/phone login must not be treated as logged-in chatReady.
+        Ui guest=new Ui();add(guest,"","抽屉页入口","android.view.View",92);
+        add(guest,"登录","","android.widget.TextView",92);
+        add(guest,"Hi，用户12345","","android.widget.TextView",300);
+        add(guest,"登录即可体验更多功能","","android.widget.TextView",360);
+        add(guest,"","发消息或按住说话...","android.widget.EditText",1400);
+        ok(guest.visitorHome());ok(!guest.chatReady());
+
+        Ui halfLogin=new Ui();add(halfLogin,"登录后创建全新对话","","android.widget.TextView",900);
+        add(halfLogin,"手机登录","","android.widget.Button",1100);
+        ok(halfLogin.loginPage());ok(!halfLogin.chatReady());
+
+        // Smart Photo Edit has EditText & 抽屉页入口 but must not match chatReady.
+        Ui editor=new Ui();add(editor,"","抽屉页入口","android.view.View",92);
+        add(editor,"智能P图","","android.widget.TextView",180);
+        add(editor,"精选","","android.widget.TextView",900);
+        add(editor,"","输入修图要求","android.widget.EditText",1400);
+        ok(editor.photoEditor());ok(!editor.chatReady());
+
+        // Scrolled welfare reward integer must not be misread as wallet points.
+        Ui scrolledPts=new Ui();add(scrolledPts,"使用写作能力生成结果","","android.widget.TextView",400);
+        add(scrolledPts,"1500","","android.widget.TextView",220);
+        ok(scrolledPts.readPoints(1600)==-1);
+        Ui topPts=new Ui();add(topPts,"兑换商城","","android.widget.TextView",160);
+        add(topPts,"奖品记录","","android.widget.TextView",160);
+        add(topPts,"20500","","android.widget.TextView",220);
+        ok(topPts.readPoints(1600)==20500);
+        Ui partial=new Ui();
+        add(partial,"每日问元宝得积分","","android.widget.TextView",100);
+        add(partial,"签到提醒","","android.widget.TextView",160);
+        ok(partial.atWelfareTop() && partial.mallEntry(1600)==null);
+        Ui.Node wallet=add(partial,"","兑换商城","android.view.View",1700);
+        ok(partial.mallEntry(1600)==null);
+        wallet.rect=new Rect(800,180,1050,240);
+        ok(partial.mallEntry(1600)==wallet);
+        wallet.visible=false;
+        ok(partial.mallEntry(1600)==null);
+        ok(topPts.mallEntry(1600)!=null);
+
+        // Normal Welfare Center with "5000积分" and a "关闭" button must not false-trigger reward popup close.
+        Ui welfareWithClose=new Ui();
+        add(welfareWithClose,"每日问元宝得积分","","android.widget.TextView",360);
+        add(welfareWithClose,"5000积分","","android.widget.TextView",180);
+        add(welfareWithClose,"关闭","","android.widget.Button",90);
+        ok(welfareWithClose.welfare());
+        ok(welfareWithClose.findRewardCloseButton()==null);
+
+        // Real reward popup overlaying Welfare Center must still be detected and closed.
+        Ui welfarePopup=new Ui();
+        add(welfarePopup,"每日问元宝得积分","","android.widget.TextView",360);
+        add(welfarePopup,"恭喜获得 1500积分","","android.widget.TextView",700);
+        Ui.Node popupClose=add(welfarePopup,"关闭","","android.widget.Button",1200);
+        ok(welfarePopup.findRewardCloseButton()==popupClose);
+
+        // Sidebar welfare entry prefers sidebar item over underlying chat bottom pill.
+        Ui dualWelfare=new Ui();
+        add(dualWelfare,"","搜索","android.view.View",80);
+        add(dualWelfare,"创建分组","","android.widget.TextView",900);
+        Ui.Node sideEntry=add(dualWelfare,"福利中心","","android.widget.TextView",367);
+        sideEntry.rect=new Rect(40,367,420,427);
+        sideEntry.clickable=true;
+        Ui.Node bgPill=add(dualWelfare,"福利中心","","android.widget.TextView",1329);
+        bgPill.rect=new Rect(300,1329,560,1389);
+        ok(dualWelfare.drawerOpen());
+        ok(dualWelfare.findSidebarWelfareEntry(720,1600)==sideEntry);
+
+        // Daily ask button prefers safe-viewport narrower button over off-screen or full-width wrapper, and onScreen checks bounds.
+        Ui askFilter=new Ui();
+        add(askFilter,"每日问元宝得积分","","android.widget.TextView",360);
+        Ui.Node offAsk=add(askFilter,"去提问","","android.widget.TextView",1580);
+        offAsk.rect=new Rect(48,1580,260,1650);
+        ok(!offAsk.onScreen(720,1600));
+        Ui.Node wrapperAsk=add(askFilter,"去提问","","android.view.View",380);
+        wrapperAsk.rect=new Rect(24,360,696,460);
+        Ui.Node narrowAsk=add(askFilter,"去提问","","android.widget.Button",380);
+        narrowAsk.rect=new Rect(500,380,660,440);
+        narrowAsk.clickable=true;
+        ok(narrowAsk.onScreen(720,1600));
+        ok(askFilter.findDailyAskButton(720,1600)==narrowAsk);
+        // The reported WebView variant exposes a clickable row and a plain text child.
+        wrapperAsk.clickable=true;
+        narrowAsk.clickable=false;
+        narrowAsk.cls="android.widget.TextView";
+        ok(askFilter.findDailyAskButton(720,1600)==narrowAsk);
+        askFilter.nodes.remove(wrapperAsk);
+        askFilter.nodes.add(wrapperAsk);
+        ok(askFilter.findDailyAskButton(720,1600)==narrowAsk);
+        askFilter.nodes.remove(wrapperAsk);
+        narrowAsk.rect=new Rect(730,380,890,440);
+        ok(askFilter.findDailyAskButton(720,1600)==null);
+        ok(askFilter.findDailyAskButton()==narrowAsk);
+        narrowAsk.rect=new Rect(500,65,660,125);
+        ok(askFilter.findDailyAskButton(720,1600)==null);
+        narrowAsk.rect=new Rect(500,380,660,440);
+        ok(askFilter.findDailyAskButton(720,1600)==narrowAsk);
+        ok(top.findDailyAskButton(720,1600)==dailyBtn);
+        ok(hiDpiDaily.findDailyAskButton(1080,2400)==hiAsk);
+
+        Ui transition=new Ui();
+        add(transition,"活动小窗","","android.view.View",360);
+        ok(!transition.welfare() && transition.dailyChatComposer()==null);
+        ok(new Ui().dailyChatComposer()==null);
+        ok(drawer.dailyChatComposer()==null);
+        ok(chat.dailyChatComposer()==chat.composer() && chat.composer()!=null);
+        Ui mixed=new Ui();
+        add(mixed,"","抽屉页入口","android.view.View",95);
+        add(mixed,"每日问元宝得积分","","android.widget.TextView",360);
+        add(mixed,"","","android.widget.EditText",1350);
+        ok(mixed.chatReady() && mixed.dailyChatComposer()==null);
+        ok(askFilter.dailyChatComposer()==null);
+
+
+        System.out.println(checks+" UI self-healing & skill-discovery checks passed");
+    }
+}
