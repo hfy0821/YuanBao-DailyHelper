@@ -18,7 +18,8 @@ jobs:
         run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
 
       - name: Static self-check
-        run: python3 ios/check_source.py
+        run: python3 YuanBao-DailyHelper-main/ios/check_source.py
+
 
       - name: Build dylib
         run: |
